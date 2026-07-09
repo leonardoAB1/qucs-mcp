@@ -3,6 +3,21 @@
 MCP server for [Qucs/uSimmics](https://qucsstudio.de) circuit simulation. Enables MCP-compatible agents 
 to generate circuit schematics, run simulations, and parse results programmatically.
 
+## Why
+
+LLM agents are getting good at reasoning about circuits, but they have no way to check their work: they can propose a divider network or a filter, yet cannot verify the numbers. This server closes that loop. It gives any MCP-compatible agent (Claude Desktop, Claude Code, or your own) a real SPICE-class simulator as a tool, so a design conversation becomes: propose a circuit, simulate it, read the actual operating point, and iterate until it is right.
+
+Qucs/uSimmics was chosen because its backend (`simulator.exe`) runs fully headless, its schematic and netlist formats are plain text an agent can generate reliably, and it is free.
+
+```mermaid
+flowchart LR
+    agent["MCP agent<br/>(Claude Desktop, Claude Code, ...)"] -->|create_schematic| sch[".sch + netlist"]
+    sch -->|run_simulation| sim["simulator.exe<br/>(headless)"]
+    sim --> dat["binary .dat results"]
+    dat -->|read_simulation_results| parsed["structured numeric data"]
+    parsed --> agent
+```
+
 ## What it does
 
 This MCP exposes tools that lets agents:
@@ -80,7 +95,10 @@ Ask an agent (with this MCP enabled):
 > 10V in 11 steps, run the DC simulation, and tell me the midpoint voltage at each step.
 
 The agent will call `create_schematic` then `run_simulation` then `read_simulation_results`
-and report the values.
+and report the values. The same flow, driven directly from Python instead of an agent, is in
+[`examples/voltage_divider.py`](examples/voltage_divider.py).
+
+<!-- TODO: add a short screen recording of an agent session designing and simulating a circuit -->
 
 ## Development
 
