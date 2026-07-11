@@ -16,8 +16,6 @@ no way to drive the simulator. This MCP exposes tools that let the AI:
 
 ## Prerequisites
 
-> **Windows only.** `simulator.exe` is a Windows binary. macOS and Linux are not supported.
-
 - [uSimmics](https://qucsstudio.de) installed (download the zip, extract anywhere)
 - Python 3.11+ (managed by [uv](https://docs.astral.sh/uv/))
 - uv: `winget install astral-sh.uv` or `pip install uv`
