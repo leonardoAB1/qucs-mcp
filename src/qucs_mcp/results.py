@@ -15,19 +15,21 @@ Descriptor block layout:
 
   Version 1 (format byte = 0x01):
     For each variable:
-      [int32 type] [int32 n_points] [name\0] [dep_name\0 if type==7]
-    type 5 = independent axis, type 7 = dependent (has one dependency)
+      [int32 type] [int32 n_points] [name\0] [dep_names\0 if type != 5]
+    type 5 = independent axis (no dependency string). Any other type (3, 7, ...
+    observed so far) carries a dependency string: one or more space-separated
+    variable names this variable depends on.
 
   Version 2 (format byte = 0x02):
     For each variable:
-      [byte type] [byte data_type] [2 bytes misc] [int32 n_points] [name\0] [dep_name\0 if type==7]
-    Same type values as v1.
+      [byte type] [byte data_type] [2 bytes misc] [int32 n_points] [name\0] [dep_names\0 if type != 5]
+    Same type/dependency rule as v1.
 
-Dependency names appear as duplicate null-terminated strings inside the descriptor;
-they are deduplicated when building the variable list.
-
-Data block: all variable data blocks listed sequentially in descriptor order,
-each block containing n_points doubles.
+Data block: each variable's doubles are stored sequentially in descriptor order,
+using that variable's own declared n_points - NOT an even split across variables.
+2D/nested sweeps are not currently supported: if the descriptor's declared point
+counts don't sum to the number of doubles actually present, parsing fails with
+ResultsParseError rather than silently returning misaligned data.
 """
 
 from __future__ import annotations
@@ -43,6 +45,10 @@ logger = logging.getLogger(__name__)
 
 _MAGIC = b"QucsData"
 
+# The only type code observed for an independent axis (no dependency string).
+# Every other observed type code (3, 7) carries a dependency string.
+_TYPE_INDEPENDENT = 5
+
 
 @dataclass
 class DataVariable:
@@ -52,11 +58,21 @@ class DataVariable:
     is_complex: bool = False
 
 
+@dataclass
+class _Descriptor:
+    name: str
+    n_points: int
+    dependencies: list[str]
+
+
 def parse_dat_file(path: Path) -> dict[str, DataVariable]:
     """
     Parse a Qucs .dat file and return a mapping of variable name -> DataVariable.
 
-    Raises ResultsParseError if the magic header is missing.
+    Raises ResultsParseError if the magic header is missing, the descriptor block
+    is malformed, or the descriptor's declared point counts don't match the data
+    actually present (the latter currently happens for nested/2D sweeps, which
+    aren't supported yet - this fails loudly instead of returning wrong data).
     Returns an empty dict if no variables are found.
     """
     raw = path.read_bytes()
@@ -80,32 +96,43 @@ def parse_dat_file(path: Path) -> dict[str, DataVariable]:
         return {}
 
     desc_block = raw[16:data_start]
-    names = _extract_names(desc_block)
+    try:
+        descriptors = _parse_descriptors(desc_block, fmt_version)
+    except (struct.error, ValueError) as exc:
+        raise ResultsParseError(f"{path.name}: malformed descriptor block: {exc}") from exc
 
-    if not names:
-        logger.warning("%s: no variable names found in descriptor block", path.name)
+    if not descriptors:
+        logger.warning("%s: no variables found in descriptor block", path.name)
         return {}
 
     # Read all doubles from the data region
     data_bytes = raw[data_start:]
     n_doubles = len(data_bytes) // 8
-    if n_doubles == 0:
-        return {name: DataVariable(name=name) for name in names}
 
-    values = list(struct.unpack_from(f"<{n_doubles}d", data_bytes))
-
-    # Distribute evenly (all variables in these simulations have the same n_points)
-    chunk = n_doubles // len(names)
-    variables: dict[str, DataVariable] = {}
-    for i, name in enumerate(names):
-        variables[name] = DataVariable(
-            name=name,
-            data=values[i * chunk : (i + 1) * chunk],
+    declared_total = sum(d.n_points for d in descriptors)
+    if declared_total != n_doubles:
+        raise ResultsParseError(
+            f"{path.name}: descriptor declares {declared_total} total points across "
+            f"{len(descriptors)} variables, but the data block contains {n_doubles} "
+            "doubles. This usually means a nested/2D sweep layout, which isn't "
+            "supported yet."
         )
 
+    values = list(struct.unpack_from(f"<{n_doubles}d", data_bytes)) if n_doubles else []
+
+    variables: dict[str, DataVariable] = {}
+    offset = 0
+    for d in descriptors:
+        variables[d.name] = DataVariable(
+            name=d.name,
+            data=values[offset : offset + d.n_points],
+            dependencies=d.dependencies,
+        )
+        offset += d.n_points
+
     logger.info(
-        "Parsed %s (fmt v%d): %d variables x %d points",
-        path.name, fmt_version, len(names), chunk,
+        "Parsed %s (fmt v%d): %d variables, %d total points",
+        path.name, fmt_version, len(descriptors), n_doubles,
     )
     return variables
 
@@ -114,45 +141,34 @@ def parse_dat_file(path: Path) -> dict[str, DataVariable]:
 # Internal helpers
 # ---------------------------------------------------------------------------
 
-def _extract_names(desc: bytes) -> list[str]:
-    """
-    Extract unique null-terminated ASCII variable names from the descriptor block.
-
-    Names are at least 2 characters, start with a letter, and contain only
-    letters, digits, '.', or '_'. Dependency names (duplicates) are dropped.
-    """
-    names: list[str] = []
-    seen: set[str] = set()
+def _parse_descriptors(desc: bytes, fmt_version: int) -> list[_Descriptor]:
+    """Parse the descriptor block into one _Descriptor per variable, in order."""
+    entries: list[_Descriptor] = []
     i = 0
     length = len(desc)
 
     while i < length:
-        b = desc[i]
-        # Look for start of a potential name: letter character
-        if b in _ALPHA_BYTES:
-            j = i
-            while j < length and desc[j] in _NAME_BYTES:
-                j += 1
-            candidate_len = j - i
-            if candidate_len >= 2 and (j >= length or desc[j] == 0):
-                try:
-                    name = desc[i:j].decode("ascii")
-                    if name not in seen:
-                        seen.add(name)
-                        names.append(name)
-                except UnicodeDecodeError:
-                    pass
-                i = j + 1
-                continue
-        i += 1
+        if fmt_version == 1:
+            var_type = struct.unpack_from("<i", desc, i)[0]
+            n_points = struct.unpack_from("<i", desc, i + 4)[0]
+        else:
+            var_type = desc[i]
+            n_points = struct.unpack_from("<i", desc, i + 4)[0]
+        i += 8
 
-    return names
+        name, i = _read_cstring(desc, i)
+
+        dependencies: list[str] = []
+        if var_type != _TYPE_INDEPENDENT:
+            dep_str, i = _read_cstring(desc, i)
+            dependencies = dep_str.split()
+
+        entries.append(_Descriptor(name=name, n_points=n_points, dependencies=dependencies))
+
+    return entries
 
 
-# Byte sets for name parsing (pre-computed for performance)
-_ALPHA_BYTES = frozenset(
-    b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-)
-_NAME_BYTES = frozenset(
-    b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._"
-)
+def _read_cstring(desc: bytes, start: int) -> tuple[str, int]:
+    """Read a null-terminated ASCII string starting at *start*; return (text, index after \\0)."""
+    end = desc.index(0, start)
+    return desc[start:end].decode("ascii"), end + 1
