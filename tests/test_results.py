@@ -22,17 +22,23 @@ def test_parses_real_schmitt_trigger(tmp_path: Path) -> None:
     if not real_file.exists():
         pytest.skip("Real .dat file not available in test environment")
     variables = parse_dat_file(real_file)
-    # The schmitt-trigger schematic sweeps Vin and measures Output
-    assert len(variables) > 0
+    # The schmitt-trigger schematic sweeps Vin (0-51 points) and measures Output.V,
+    # which depends on Vin - both should come back with matching lengths.
+    assert set(variables) == {"Vin", "Output.V"}
+    assert len(variables["Vin"].data) == 51
+    assert len(variables["Output.V"].data) == 51
+    assert variables["Output.V"].dependencies == ["Vin"]
 
 
-def test_parses_bjt_curves(tmp_path: Path) -> None:
-    """Integration test against BJT characteristic curves .dat file."""
+def test_parses_bjt_curves_raises_on_nested_sweep(tmp_path: Path) -> None:
+    """BJT_curves.dat is a 2D sweep whose declared point counts don't sum to the
+    data actually present - the parser should fail loudly instead of silently
+    returning misaligned data (see results.py module docstring)."""
     real_file = Path.home() / ".qucs" / "Simulation_DC_prj" / "BJT_curves.dat"
     if not real_file.exists():
         pytest.skip("Real .dat file not available in test environment")
-    variables = parse_dat_file(real_file)
-    assert len(variables) > 0
+    with pytest.raises(ResultsParseError):
+        parse_dat_file(real_file)
 
 
 def test_minimal_dat_with_known_doubles(tmp_path: Path) -> None:
