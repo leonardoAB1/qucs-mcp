@@ -1,13 +1,13 @@
 <project>
 # qucs-mcp
 
-MCP server that bridges Claude (and any MCP-compatible AI) with the Qucs/uSimmics
+MCP server that bridges Claude (and any MCP-compatible AI) with the QucsStudio
 circuit simulator. Enables AI to generate schematics, run simulations headlessly,
 and parse results - tasks that fail without programmatic access to Qucs.
 
 - **GitHub:** https://github.com/leonardoAB1/qucs-mcp
 - **Local folder:** `qucs-mcp`
-- **Simulator:** uSimmics 5.9 from https://qucsstudio.de
+- **Simulator:** QucsStudio (QucsSim engine, binary `qucssim.exe`) from https://qucsstudio.de
 </project>
 
 <stack>
@@ -22,9 +22,9 @@ and parse results - tasks that fail without programmatic access to Qucs.
 </stack>
 
 <qucs>
-## Critical: simulator.exe requires a netlist, not a .sch file
+## Critical: qucssim.exe requires a netlist, not a .sch file
 
-The Qucs GUI converts .sch -> netlist internally before calling simulator.exe.
+The Qucs GUI converts .sch -> netlist internally before calling qucssim.exe.
 Since this MCP is headless, it generates netlists directly. Both .sch (GUI visualization)
 and .txt (netlist for simulation) are generated from the same Python Schematic model.
 
@@ -50,14 +50,16 @@ Rules:
 ## Simulator CLI
 
 ```
-simulator.exe -n NETLIST.txt -o OUTPUT.dat
+qucssim.exe -n NETLIST.txt -o OUTPUT.dat
 ```
 
 Exit code 0 = success. Progress codes printed to stdout (M0 M2 M3).
 
 ## Environment variables
 
-- `QUCS_HOME` - root of the uSimmics install (e.g. `C:\Program Files\uSimmics`)
+- `QUCS_HOME` - root of the QucsStudio install (e.g. `C:\Program Files\QucsStudio`).
+  Nonstandard install locations (e.g. under a user's Desktop folder) are not
+  auto-discovered and must be set explicitly.
 - `QUCS_PROJECTS` - override projects dir (default: `%HOMEPATH%\.qucs`)
 - `QUCS_SIM_TIMEOUT` - simulation timeout in seconds (default: 60)
 
@@ -104,7 +106,7 @@ src/qucs_mcp/
   config.py      - QucsConfig (pydantic-settings), QUCS_HOME auto-discovery
   schematic.py   - Component/SimCommand dataclasses + .sch file writer
   netlist.py     - Netlist text generator from Schematic model
-  simulator.py   - subprocess wrapper for simulator.exe
+  simulator.py   - subprocess wrapper for qucssim.exe
   results.py     - Binary .dat file parser
   kicad.py       - .kicad_sch S-expression parser (Phase 2)
   utils.py       - Custom exceptions (QucsError, SimulationError, etc.)
@@ -114,7 +116,7 @@ src/qucs_mcp/
 
 1. User (or AI) calls `create_schematic` with component + simulation dicts
 2. server.py builds a `Schematic` object, calls `write_sch` + `write_netlist`
-3. `run_simulation` calls `simulator.exe -n netlist.txt -o output.dat`
+3. `run_simulation` calls `qucssim.exe -n netlist.txt -o output.dat`
 4. `read_simulation_results` calls `parse_dat_file` and returns structured data
 5. The AI can now reason about the numeric results
 

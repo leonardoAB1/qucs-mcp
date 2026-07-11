@@ -1,5 +1,5 @@
 """
-QucsConfig: resolves the Qucs/uSimmics installation path from environment variables
+QucsConfig: resolves the QucsStudio installation path from environment variables
 or well-known fallback locations. Validated at server startup so tools fail fast with
 a clear message rather than obscure FileNotFoundError at simulation time.
 """
@@ -18,10 +18,10 @@ logger = logging.getLogger(__name__)
 
 # Common install locations tried in order when QUCS_HOME is not set.
 _FALLBACK_PATHS: list[Path] = [
-    Path(r"C:\Program Files\uSimmics"),
-    Path(r"C:\Program Files (x86)\uSimmics"),
-    Path(r"C:\uSimmics"),
-    Path.home() / "uSimmics",
+    Path(r"C:\Program Files\QucsStudio"),
+    Path(r"C:\Program Files (x86)\QucsStudio"),
+    Path(r"C:\QucsStudio"),
+    Path.home() / "QucsStudio",
 ]
 
 
@@ -30,7 +30,7 @@ class QucsConfig(BaseSettings):
     Settings loaded from environment variables (prefix QUCS_).
 
     Variables:
-        QUCS_HOME          - root of the uSimmics install (e.g. C:\\Program Files\\uSimmics)
+        QUCS_HOME          - root of the QucsStudio install (e.g. C:\\Program Files\\QucsStudio)
         QUCS_PROJECTS      - override for the projects dir (default: %HOMEPATH%\\.qucs)
         QUCS_SIM_TIMEOUT   - simulation wall-clock timeout in seconds (default: 60)
     """
@@ -45,7 +45,7 @@ class QucsConfig(BaseSettings):
     def resolve_paths(self) -> "QucsConfig":
         if self.home is None:
             for candidate in _FALLBACK_PATHS:
-                if (candidate / "bin" / "simulator.exe").exists():
+                if (candidate / "bin" / "qucssim.exe").exists():
                     self.home = candidate
                     logger.info("Found Qucs at %s (auto-discovered)", candidate)
                     break
@@ -53,14 +53,14 @@ class QucsConfig(BaseSettings):
         if self.home is None:
             raise QucsConfigError(
                 "Qucs installation not found. "
-                "Set the QUCS_HOME environment variable to the uSimmics install root "
-                r"(e.g. C:\Program Files\uSimmics)."
+                "Set the QUCS_HOME environment variable to the QucsStudio install root "
+                r"(e.g. C:\Program Files\QucsStudio)."
             )
 
-        if not (self.home / "bin" / "simulator.exe").exists():
+        if not (self.home / "bin" / "qucssim.exe").exists():
             raise QucsConfigError(
-                f"simulator.exe not found under QUCS_HOME={self.home}. "
-                "Check that QUCS_HOME points to the root of the uSimmics installation."
+                f"qucssim.exe not found under QUCS_HOME={self.home}. "
+                "Check that QUCS_HOME points to the root of the QucsStudio installation."
             )
 
         if self.projects is None:
@@ -71,11 +71,11 @@ class QucsConfig(BaseSettings):
 
     @property
     def simulator_exe(self) -> Path:
-        return self.home / "bin" / "simulator.exe"  # type: ignore[operator]
+        return self.home / "bin" / "qucssim.exe"  # type: ignore[operator]
 
     @property
     def converter_exe(self) -> Path:
-        return self.home / "bin" / "converter.exe"  # type: ignore[operator]
+        return self.home / "bin" / "qucsconv.exe"  # type: ignore[operator]
 
     @property
     def library_dir(self) -> Path:

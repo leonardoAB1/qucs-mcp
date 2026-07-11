@@ -149,10 +149,22 @@ def list_components(category: str | None = None) -> dict[str, Any]:
                 model = ""
                 for inner in lines:
                     inner = inner.strip()
-                    if inner.startswith("<Description>"):
-                        desc = inner.removeprefix("<Description>").removesuffix("</Description>").strip()
-                    elif inner.startswith("<Model>"):
-                        model = inner.removeprefix("<Model>").strip().split()[0]
+                    if inner == "<Description>":
+                        desc_lines: list[str] = []
+                        for desc_line in lines:
+                            desc_line = desc_line.strip()
+                            if desc_line == "</Description>":
+                                break
+                            desc_lines.append(desc_line)
+                        desc = " ".join(desc_lines)
+                    elif inner == "<Model>":
+                        model_lines: list[str] = []
+                        for model_line in lines:
+                            model_line = model_line.strip()
+                            if model_line == "</Model>":
+                                break
+                            model_lines.append(model_line)
+                        model = model_lines[0].split()[0] if model_lines and model_lines[0] else ""
                     elif inner == "</Component>":
                         break
                 components.append({"name": comp_name, "description": desc, "model": model})
