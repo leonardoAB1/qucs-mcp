@@ -22,7 +22,7 @@ flowchart LR
 
 This MCP exposes tools that lets agents:
 
-- Build a Qucs schematic from component descriptions or KiCad files
+- Build a Qucs schematic from component descriptions
 - Run the Qucs backend simulator (`simulator.exe`) headlessly
 - Parse the binary `.dat` result files into readable data
 - Manage Qucs projects on disk
@@ -76,7 +76,7 @@ Add to `%APPDATA%\Claude\claude_desktop_config.json` or `.claude/settings.json` 
 | `QUCS_PROJECTS` | Directory for Qucs projects | `%HOMEPATH%\.qucs` |
 | `QUCS_SIM_TIMEOUT` | Simulation timeout in seconds | `60` |
 
-## Available tools (Phase 1)
+## Available tools
 
 | Tool | Description |
 |------|-------------|
@@ -86,6 +86,16 @@ Add to `%APPDATA%\Claude\claude_desktop_config.json` or `.claude/settings.json` 
 | `create_project` | Create a Qucs project directory under `~/.qucs` |
 | `list_project_files` | List all files in a project |
 | `list_components` | Browse available component types from Qucs libraries |
+
+### Supported simulation types
+
+| Type | Description |
+|------|-------------|
+| `DC` | DC operating point |
+| `AC` | AC frequency sweep (gain, phase, impedance vs. frequency) |
+| `TR` | Transient analysis (time-domain waveforms) |
+| `SW` | Parameter sweep over a component value or source |
+| `SP` | S-parameter analysis |
 
 ## Example: voltage divider via MCP
 
@@ -110,12 +120,6 @@ uv run ruff check src/
 uv run mypy src/
 uv run mcp dev src/qucs_mcp/server.py  # open MCP Inspector in browser
 ```
-
-## Roadmap
-
-- **Phase 2:** KiCad schematic import (`parse_kicad_schematic`, `kicad_to_qucs_schematic`)
-- **Phase 3:** Circuit image analysis (`extract_circuit_from_image` using Claude vision)
-- **Phase 4:** AC, transient, S-parameter simulation support; result plotting
 
 ## License
 
