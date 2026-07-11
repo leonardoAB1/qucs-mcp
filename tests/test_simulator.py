@@ -58,19 +58,17 @@ def test_run_simulation_raises_on_timeout(mock_config: MagicMock, tmp_path: Path
 
 def test_integration_voltage_divider() -> None:
     """Full end-to-end: generate a divider netlist and simulate it."""
-    import os
-    qucs_home = os.environ.get("QUCS_HOME", r"C:\Program Files\uSimmics")
-    simulator = Path(qucs_home) / "bin" / "simulator.exe"
-    if not simulator.exists():
-        pytest.skip("Qucs not installed; set QUCS_HOME to run integration tests")
-
     from qucs_mcp.config import QucsConfig
     from qucs_mcp.schematic import Component, Schematic, SimCommand, write_sch
     from qucs_mcp.netlist import write_netlist
     from qucs_mcp.results import parse_dat_file
+    from qucs_mcp.utils import QucsConfigError
     import tempfile
 
-    cfg = QucsConfig()
+    try:
+        cfg = QucsConfig()
+    except QucsConfigError:
+        pytest.skip("Qucs not installed; set QUCS_HOME to run integration tests")
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
@@ -98,4 +96,6 @@ def test_integration_voltage_divider() -> None:
         assert dat_path.exists()
 
         variables = parse_dat_file(dat_path)
-        assert len(variables) > 0
+        assert set(variables) == {"Vin", "Vmid.V"}
+        assert len(variables["Vin"].data) == 11
+        assert len(variables["Vmid.V"].data) == 11
